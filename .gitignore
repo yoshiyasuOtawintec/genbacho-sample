@@ -1,0 +1,15 @@
+# ファイル関係
+public/genbacho/data/photos/
+public/genbacho/data/pays/
+public/genbacho/data/weather_cache/
+public/genbacho/data/sessions/
+
+# Macのシステムファイルを除外
+.DS_Store
+**/.DS_Store
+
+# セッションファイル・フォルダを除外
+sessions/
+
+# LINEのチャネルシークレットなど
+.env

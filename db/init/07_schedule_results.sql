@@ -1,0 +1,12 @@
+SET NAMES utf8mb4;
+CREATE TABLE IF NOT EXISTS schedule_results (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    schedule_id INT NOT NULL,
+    title VARCHAR(255) DEFAULT NULL COMMENT '作業概要',
+    contents TEXT DEFAULT NULL COMMENT '作業内容',
+    result_message TEXT DEFAULT NULL COMMENT '報告内容',
+    user_message TEXT DEFAULT NULL COMMENT 'お客様へ',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_schedule_id (schedule_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

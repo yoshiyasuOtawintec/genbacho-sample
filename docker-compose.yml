@@ -1,0 +1,45 @@
+services:
+  web:
+    build: .
+    ports:
+      - "72:80"
+    volumes:
+      # public/ = さくらの「ドメインのルート」に相当
+      - ./public:/var/www/html
+    environment:
+      NIPPO_DB_HOST: db
+      NIPPO_DB_NAME: lla-corp_anshin
+      NIPPO_DB_USER: lla-corp_anshin
+      NIPPO_DB_PASS: Yoshizo0417
+      # LINEログイン：off / demo（テスト画面） / live（本物のLINE）。値は同じ場所の .env ファイルに書く（.env.example 参照）
+      NIPPO_LINE_LOGIN: ${NIPPO_LINE_LOGIN:-demo}
+      NIPPO_LINE_CHANNEL_ID: ${NIPPO_LINE_CHANNEL_ID:-}
+      NIPPO_LINE_CHANNEL_SECRET: ${NIPPO_LINE_CHANNEL_SECRET:-}
+      NIPPO_LINE_CALLBACK_URL: ${NIPPO_LINE_CALLBACK_URL:-}
+    depends_on:
+      - db
+
+  db:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: lla-corp_anshin
+      MYSQL_USER: lla-corp_anshin
+      MYSQL_PASSWORD: Yoshizo0417
+      TZ: Asia/Tokyo
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # 初回のみ実行（番号順：テーブル作成→初期データ→admin/mori登録）
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    ports:
+      - "772:80"
+    environment:
+      PMA_HOST: db
+    depends_on:
+      - db
+
+volumes:
+  dbdata:
