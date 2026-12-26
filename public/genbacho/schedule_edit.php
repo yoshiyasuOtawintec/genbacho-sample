@@ -38,6 +38,7 @@ if ($src_id > 0) {
             'amount' => $row['amount'] !== null ? (int)$row['amount'] : null,
             'payment_method_id' => $row['payment_method_id'] ? (int)$row['payment_method_id'] : null,
             'payment_status' => (int)$row['payment_status'],
+            'invoice_id' => $row['invoice_id'] !== null ? (int)$row['invoice_id'] : null,
             'memo' => $row['memo'],
             'works' => [],
             'users' => [],
@@ -66,6 +67,7 @@ if ($copy_id > 0 && $editing_event) {
     $copy_event['id'] = 0;
     $copy_event['status'] = '0';                      // 進捗は初期状態（予定）
     $copy_event['payment_status'] = 0;                // 入金は未入金
+    $copy_event['invoice_id'] = null;                 // 請求は未請求
     $copy_event['recieve_date'] = date('Y-m-d');      // 受付日は今日
     $copy_event['weather_id'] = null;                 // 天気は日付ごとに違うので、新しい日付の予報で自動設定
     $copy_event['pics'] = [];                         // 現場写真はコピーしない
@@ -121,6 +123,9 @@ page_start($id > 0 ? '予定の編集' : ($copy_event ? '予定のコピー' : '
       <p class="hint" style="margin:.4rem 0 0">コピー元：<?= h($copy_event['src_date']) ?> の予定。作業日を選んで保存すると、新しい予定として追加されます（進捗は「予定」、入金は「未入金」から始まります）。</p>
     <?php endif; ?>
     
+    <?php if (!empty($editing_event['invoice_id'])): ?>
+      <p class="notice line">請求書 <?= h(invoice_no($editing_event['invoice_id'])) ?> を発行済みです。顧客・日程・進捗・金額は変更できません。</p>
+    <?php endif; ?>
     <form id="editForm" autocomplete="off" style="margin-top: 1rem;">
       <label>受付日 <input type="date" id="fRecv" style="max-width: 200px;"></label>
       

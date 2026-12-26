@@ -78,7 +78,8 @@ function start_session(): void
     $life = $keep ? SESSION_KEEP_LIFETIME : SESSION_LIFETIME;
     $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 
-    ini_set('session.gc_maxlifetime', (string) $life);
+    // 保存先は全員共通なので、常に長い方に合わせる（短くすると、保持を選んだ人のセッションまで消える）。30分の期限は下の last_active で判定
+    ini_set('session.gc_maxlifetime', (string) SESSION_KEEP_LIFETIME);
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
     session_name('NIPPOSESSID');
@@ -542,7 +543,7 @@ function customer_insert(array $c): int
                                 bank_name, bank_branch, bank_account_type, bank_account_no, create_by, updated_by)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )->execute([$c['name'], $c['zip_code'], $c['address_1'], $c['address_2'], $c['tel'], $c['mail'],
-                $c['bank_name'], $c['bank_branch'], $c['bank_account_type'], $c['bank_account_no'], me_id(), me_id()]);
+                $c['bank_name'] ?? '', $c['bank_branch'] ?? '', $c['bank_account_type'] ?? '', $c['bank_account_no'] ?? '', me_id(), me_id()]);
     return (int) db()->lastInsertId();
 }
 
@@ -620,11 +621,13 @@ function page_start(string $title, array $u): void
     ];
     $masterOn = isset($masters[$self]);
     $reports = [
+        'billing_check.php'      => '請求漏れチェック',
         'unpaid.php'             => '未入金管理',
         'nippo_report.php'       => '作業日報管理',
         'task_report.php'        => 'タスク一覧表',
         'worker_performance.php' => '作業者別実績',
         'invoice.php'            => '請求書・領収書発行',
+        'invoices.php'           => '発行済み請求書',
         'pays.php'              => '仕入請求管理',
     ];
     $reportOn = isset($reports[$self]);

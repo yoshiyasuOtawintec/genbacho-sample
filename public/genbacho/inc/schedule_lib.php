@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/invoice_lib.php';
 
 /** 写真の保存先（ブラウザから直接見えない genbacho/data 配下） */
 function photo_dir(): string
@@ -197,10 +198,21 @@ function schedule_save(array $in, int $id = 0): int
     }
 
     if ($id > 0) {
-        $chk = $pdo->prepare('SELECT 1 FROM schedules WHERE id = ?');
+        $chk = $pdo->prepare('SELECT customer_id, work_date, work_date_end, amount, payment_method_id, payment_status, invoice_id FROM schedules WHERE id = ? FOR UPDATE');
         $chk->execute([$id]);
-        if (!$chk->fetchColumn()) {
+        $cur = $chk->fetch();
+        if (!$cur) {
             fail('スケジュールが見つかりません。');
+        }
+        // 顧客なしにすると金額・入金が消えるため、登録済みの予定では管理者だけに許可する
+        if ($cid === null && !($cu !== null && is_admin($cu))
+            && ($cur['amount'] !== null || $cur['payment_method_id'] !== null || (int) $cur['payment_status'] === 1)) {
+            fail('金額・入金が登録されている予定を「顧客なし」に変更できるのは、管理者だけです。');
+        }
+        // 請求済み：請求書に載る項目は変更できない
+        if ($cur['invoice_id'] !== null && ($cid !== (int) $cur['customer_id'] || $workDate !== $cur['work_date'] || $workDateEnd !== $cur['work_date_end']
+            || $status !== '2' || ($canMoney && $amount !== (int) $cur['amount']))) {
+            fail_invoiced((int) $cur['invoice_id']);
         }
         if ($canMoney) {
             $pdo->prepare(

@@ -48,7 +48,12 @@ if ($action === 'status') {            // 完了チェック・進捗変更
     if (!isset(SCHEDULE_STATUSES[$status])) {
         fail('進捗状況が正しくありません。');
     }
+    $pdo->beginTransaction();
+    if ($status !== '2') {
+        deny_if_invoiced($id);
+    }
     $pdo->prepare('UPDATE schedules SET status = ?, updated_by = ? WHERE id = ?')->execute([$status, $u['id'], $id]);
+    $pdo->commit();
     json_out(['ok' => true, 'message' => '更新しました。']);
 }
 
@@ -63,6 +68,8 @@ if ($action === 'move') {              // ドラッグ＆ドロップで作業�
     if (!valid_date($newStart)) {
         fail('日付が正しくありません。');
     }
+    $pdo->beginTransaction();
+    deny_if_invoiced($id);
     $st = $pdo->prepare('SELECT work_date, work_date_end FROM schedules WHERE id = ?');
     $st->execute([$id]);
     $row = $st->fetch();
@@ -75,15 +82,19 @@ if ($action === 'move') {              // ドラッグ＆ドロップで作業�
     $newEnd = (new DateTimeImmutable($newStart))->modify("+$span days")->format('Y-m-d');
     $pdo->prepare('UPDATE schedules SET work_date = ?, work_date_end = ?, updated_by = ? WHERE id = ?')
         ->execute([$newStart, $newEnd, $u['id'], $id]);
+    $pdo->commit();
     json_out(['ok' => true, 'message' => '移動しました。', 'work_date' => $newStart, 'work_date_end' => $newEnd]);
 }
 
 if ($action === 'delete') {
+    $pdo->beginTransaction();
+    deny_if_invoiced($id);
     $st = $pdo->prepare('SELECT pic_1, pic_2, pic_3, pic_4, pic_5 FROM schedules WHERE id = ?');
     $st->execute([$id]);
     $pics = $st->fetch() ?: [];
     $pdo->prepare('DELETE FROM schedules WHERE id = ?')->execute([$id]);   // 担当・作業は連動削除
     $pdo->prepare('UPDATE tasks SET schedule_id = NULL WHERE schedule_id = ?')->execute([$id]);
+    $pdo->commit();
     foreach ($pics as $f) {
         photo_unlink($f);
     }

@@ -128,6 +128,11 @@
   updateAmountHint();
   autoWeather();
 
+  // 請求済み：請求書に載る項目は変更できない（サーバー側でも止める）
+  if (e && e.invoice_id) {
+    ['#fCust', '#rdSingle', '#rdRange', '#fDate', '#fDateEnd', '#fStatus', '#fAmount'].forEach((q) => { const el = $(q); if (el) el.disabled = true; });
+  }
+
   // フォーム送信
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();

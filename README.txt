@@ -11,6 +11,7 @@
   01_schema → 02_schema_v2 → 03_department → 04_weather → 05_pays → 06_schedule_period
   → 07_schedule_results → 08_invoice_label → 09_company → 10_seed_users(admin / mori)
   → 11_schedule_customer_nullable → 12_line_login
+  → 13_invoices(請求書の控え) → 14_invoice_export(ソロテク請求との連携)
   やり直し: docker compose down -v  →  docker compose up -d --build
 
 ■ 公開先への配置（DBは今までのものをそのまま使う）
@@ -26,13 +27,29 @@
        UPDATE company SET name='新しい社名' WHERE id IN (1,2);
      所属名は、画面の「マスタ → 所属マスタ」で変更できます。
 
-  空のDBに新しく作る場合だけ、db/init の 01〜12 を番号順に実行する（初期パスワードはログインIDと同じ。必ず変更）
+  空のDBに新しく作る場合だけ、db/init の 01〜14 を番号順に実行する（初期パスワードはログインIDと同じ。必ず変更）
 
 ■ 会社情報（請求書・日報PDFに出ます）
   company テーブル(id=1)の郵便番号・住所・電話・メール・URL・インボイス番号・振込先を入力してください。
   現在は仮の社名「げんば帳サンプル株式会社」だけが入っています。社印を入れる場合は genbacho/img/company.png を置いてください。
   請求書・領収書・日報PDFに会社ロゴを入れる場合は genbacho/img/company_logo.jpg を置いてください（なければ社名だけ印字）。
   ※ genbacho/img/logo.png は「げんば帳」の製品ロゴで、画面にだけ出ます。
+
+■ 請求書の発行と控え（帳票 → 請求漏れチェック ／ 請求書・領収書発行 ／ 発行済み請求書）
+  今動いている環境に入れるとき（この順番で行う。SQLより先にファイルを上げると画面がエラーになります）
+    1. DBと genbacho/data をバックアップする
+    2. phpMyAdmin で db/init/13_invoices.sql、14_invoice_export.sql の順に実行する（既存データは変わりません。01〜12 は実行しない）
+    3. ファイルをアップロードする（サーバーの config.php と data フォルダは上書きしない）
+       ※ config.php は変更しなくても動く。途中から使い始める会社で、過去の仕事を「未請求」に出したくないときだけ、
+          define('BILLING_START', '2027-04-01'); のように使い始める日を1行足す
+  ・発行した請求書のPDFは genbacho/data/invoices に保存されます。バックアップは、DBとこのフォルダの両方が必要です。
+  ・ソロテク請求と連携するとき
+      config.php の BILLING_MODE を 'solotech' にする（行がなければ追加）。
+      請求書はげんば帳で発行し、「発行済み請求書」で出したCSVを、ソロテク請求の「過去の書類を取り込む」で読み込む。
+      取り込んだ書類はPDFが作られず、メールでも送れない（お客様に渡すのは、げんば帳のPDF）。
+      支払期日と入金日はCSVに入らないので、必要ならソロテク請求で入れる。
+      1件でも取り込み済みの番号があると全体が取り込まれないので、「出力済」のものは選ばない。
+  ・テスト（開発用DBだけで実行）：php tests/invoice_test.php http://localhost:72/genbacho/
 
 ■ LINEログイン（off / demo / live の3つを切り替え）
   ・live … 本物のLINEに接続します。手順は LINE設定手順.txt

@@ -1,6 +1,7 @@
 # ファイル関係
 public/genbacho/data/photos/
 public/genbacho/data/pays/
+public/genbacho/data/invoices/
 public/genbacho/data/weather_cache/
 public/genbacho/data/sessions/
 

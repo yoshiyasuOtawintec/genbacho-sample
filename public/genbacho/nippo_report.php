@@ -65,6 +65,7 @@ try {
                 s.start_time, 
                 s.end_time, 
                 COALESCE(s.amount, 0) AS amount, 
+                s.status,
                 c.name as customer_name, 
                 c.address_1, 
                 c.address_2,
@@ -89,19 +90,31 @@ try {
 }
 
 // 集計計算
+// 売上は「完了」した仕事だけ。まだ終わっていない仕事の金額は「未完了」として分けて出す
 $total_sales = 0;
+$done_count = 0;
+$done_minutes = 0;
+$open_sales = 0;
+$open_count = 0;
 $total_count = count($rows);
 $total_minutes = 0;
 
 foreach ($rows as $r) {
-    $total_sales += (int)($r['amount'] ?? 0);
-    $m = work_minutes($r['start_time'] ?? null, $r['end_time'] ?? null);
-    if ($m !== null) $total_minutes += $m;
+    $m = work_minutes($r['start_time'] ?? null, $r['end_time'] ?? null) ?? 0;
+    $total_minutes += $m;
+    if ($r['status'] === '2') {
+        $total_sales += (int)$r['amount'];
+        $done_count++;
+        $done_minutes += $m;
+    } else {
+        $open_sales += (int)$r['amount'];
+        $open_count++;
+    }
 }
 
-$avg_unit_price = $total_count > 0 ? (int)round($total_sales / $total_count) : 0;
-$total_hours = $total_minutes / 60;
-$hourly_rate = $total_hours > 0 ? (int)round($total_sales / $total_hours) : 0;
+// 平均単価・時間単価も、完了した仕事だけで計算する
+$avg_unit_price = $done_count > 0 ? (int)round($total_sales / $done_count) : 0;
+$hourly_rate = $done_minutes > 0 ? (int)round($total_sales / ($done_minutes / 60)) : 0;
 
 // 一括PDF出力リクエストの処理（一覧全体の一括PDF）
 if (isset($_GET['action']) && $_GET['action'] === 'pdf') {
@@ -133,13 +146,20 @@ if (isset($_GET['action']) && $_GET['action'] === 'pdf') {
     $tableBottomY = $startY + ($rowH * 3);
     $pdf->SetFillColor(241, 243, 245);
 
-    // 合計金額行：作業件数の欄まで（幅90mm、x=15〜105）
+    // 当月売上（完了） ＆ 未完了
     $pdf->SetFont('kozgopromedium', 'B', 9);
     $pdf->SetXY(10, $startY);
-    $pdf->Cell(35, $rowH, ' 合計金額（当月売上）', 'TB', 0, 'L', true);
+    $pdf->Cell(35, $rowH, ' 当月売上（完了）', 'TB', 0, 'L', true);
     $pdf->SetFont('kozgopromedium', '', 9);
     $pdf->SetXY(40, $startY);
-    $pdf->Cell(65, $rowH, '￥' . number_format($total_sales) . ' ', 'TB', 1, 'R');
+    $pdf->Cell(65, $rowH, '￥' . number_format($total_sales) . '（' . $done_count . '件） ', 'TB', 0, 'R');
+
+    $pdf->SetFont('kozgopromedium', 'B', 9);
+    $pdf->SetXY(105, $startY);
+    $pdf->Cell(35, $rowH, ' 未完了', 'TB', 0, 'L', true);
+    $pdf->SetFont('kozgopromedium', '', 9);
+    $pdf->SetXY(135, $startY);
+    $pdf->Cell(65, $rowH, '￥' . number_format($open_sales) . '（' . $open_count . '件） ', 'TB', 1, 'R');
 
     // 作業件数 ＆ 作業時間
     $startY += $rowH;
@@ -161,25 +181,25 @@ if (isset($_GET['action']) && $_GET['action'] === 'pdf') {
     $startY += $rowH;
     $pdf->SetFont('kozgopromedium', 'B', 9);
     $pdf->SetXY(10, $startY);
-    $pdf->Cell(35, $rowH, ' 平均単価', 'TB', 0, 'L', true);
+    $pdf->Cell(35, $rowH, ' 平均単価（完了分）', 'TB', 0, 'L', true);
     $pdf->SetFont('kozgopromedium', '', 9);
     $pdf->SetXY(40, $startY);
     $pdf->Cell(65, $rowH, '￥' . number_format($avg_unit_price) . ' ', 'TB', 0, 'R');
     
     $pdf->SetFont('kozgopromedium', 'B', 9);
     $pdf->SetXY(105, $startY);
-    $pdf->Cell(35, $rowH, ' 時間単価', 'TB', 0, 'L', true);
+    $pdf->Cell(35, $rowH, ' 時間単価（完了分）', 'TB', 0, 'L', true);
     $pdf->SetFont('kozgopromedium', '', 9);
     $pdf->SetXY(135, $startY);
     $pdf->Cell(65, $rowH, '￥' . number_format($hourly_rate) . ' ', 'TB', 1, 'R');
 
-    // 縦罫線：合計金額行は幅90mm、下2行は幅180mm
+    // 縦罫線
     $pdf->Line(10,  $startY - ($rowH * 2), 10,  $tableBottomY);
     $pdf->Line(45,  28,                    45,  28 + $rowH);
     $pdf->Line(105, 28,                    105, $tableBottomY);
     $pdf->Line(45,  28 + $rowH,            45,  $tableBottomY);
-    $pdf->Line(140, 28 + $rowH,            140, $tableBottomY);
-    $pdf->Line(200, 28 + $rowH,            200, $tableBottomY);
+    $pdf->Line(140, 28,                    140, $tableBottomY);
+    $pdf->Line(200, 28,                    200, $tableBottomY);
 
     // 3. 明細テーブルのヘッダー
     $startY += 12;
@@ -211,7 +231,7 @@ if (isset($_GET['action']) && $_GET['action'] === 'pdf') {
         $cust_str = ($r['customer_name'] ?? '（顧客なし）') . ($address !== '' ? "\n" . $address : '');
         $work_type_str = $r['work_types_str'] ?? '-';
         $weather_str = $r['weather_name'] ?? '';
-        $amount_str = '￥' . number_format((int)($r['amount'] ?? 0));
+        $amount_str = '￥' . number_format((int)($r['amount'] ?? 0)) . ($r['status'] !== '2' ? "\n未完了" : '');
         $start_str = hm($r['start_time'] ?? null);
         $end_str = hm($r['end_time'] ?? null);
 
@@ -603,16 +623,21 @@ page_start('作業日報管理', $u);
               <td style="padding: 10px; border: 1px solid #bbb;"><?= $customer_address ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;"><?= h($r['work_types_str'] ?? '-') ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;"><?= h($r['weather_name'] ?? '') ?: '-' ?></td>
-              <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format((int)($r['amount'] ?? 0)) ?></td>
+              <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format((int)($r['amount'] ?? 0)) ?><?php if ($r['status'] !== '2'): ?><br><span class="badge amber">未完了</span><?php endif; ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;"><?= h(hm($r['start_time'] ?? null)) ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;"><?= h(hm($r['end_time'] ?? null)) ?></td>
             </tr>
           <?php endforeach; ?>
           <!-- 合計行 -->
           <tr style="background: #f9f9f9; font-weight: bold;">
-            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">合計金額（当月売上）</td>
+            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">当月売上（完了）</td>
             <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format($total_sales) ?></td>
-            <td colspan="2" style="padding: 10px; border: 1px solid #bbb;"></td>
+            <td colspan="2" style="padding: 10px; border: 1px solid #bbb;"><?= $done_count ?>件</td>
+          </tr>
+          <tr style="background: #f9f9f9; font-weight: bold;">
+            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">未完了</td>
+            <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format($open_sales) ?></td>
+            <td colspan="2" style="padding: 10px; border: 1px solid #bbb;"><?= $open_count ?>件</td>
           </tr>
           <tr style="background: #f9f9f9; font-weight: bold;">
             <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">作業件数</td>
@@ -625,12 +650,12 @@ page_start('作業日報管理', $u);
             <td colspan="2" style="padding: 10px; border: 1px solid #bbb;"></td>
           </tr>
           <tr style="background: #f9f9f9; font-weight: bold;">
-            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">平均客単価</td>
+            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">平均客単価（完了分）</td>
             <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format($avg_unit_price) ?></td>
             <td colspan="2" style="padding: 10px; border: 1px solid #bbb;"></td>
           </tr>
           <tr style="background: #f9f9f9; font-weight: bold;">
-            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">時間単価</td>
+            <td colspan="6" style="padding: 10px; border: 1px solid #bbb; text-align: right;">時間単価（完了分）</td>
             <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format($hourly_rate) ?></td>
             <td colspan="2" style="padding: 10px; border: 1px solid #bbb;"></td>
           </tr>
@@ -661,7 +686,7 @@ page_start('作業日報管理', $u);
             <dt>作業内容</dt><dd><?= h($r['work_types_str'] ?? '-') ?></dd>
             <dt>作業者</dt><dd><?= h($r['workers'] ?? '-') ?></dd>
             <dt>時間</dt><dd><?= $c_time !== '' ? h($c_time) : '-' ?></dd>
-            <dt>金額</dt><dd class="nr-amount">￥<?= number_format((int)($r['amount'] ?? 0)) ?></dd>
+            <dt>金額</dt><dd class="nr-amount">￥<?= number_format((int)($r['amount'] ?? 0)) ?><?php if ($r['status'] !== '2'): ?> <span class="badge amber">未完了</span><?php endif; ?></dd>
           </dl>
           <button type="button" class="btn btn-sm report-open-btn"
                   data-id="<?= (int)$r['id'] ?>"
@@ -674,11 +699,12 @@ page_start('作業日報管理', $u);
       <?php endforeach; ?>
       <div class="nr-sum">
         <dl>
-          <dt>合計金額（当月売上）</dt><dd>￥<?= number_format($total_sales) ?></dd>
+          <dt>当月売上（完了 <?= $done_count ?>件）</dt><dd>￥<?= number_format($total_sales) ?></dd>
+          <dt>未完了（<?= $open_count ?>件）</dt><dd>￥<?= number_format($open_sales) ?></dd>
           <dt>作業件数</dt><dd><?= number_format($total_count) ?> 件</dd>
           <dt>作業時間</dt><dd><?= h(fmt_minutes($total_minutes)) ?></dd>
-          <dt>平均客単価</dt><dd>￥<?= number_format($avg_unit_price) ?></dd>
-          <dt>時間単価</dt><dd>￥<?= number_format($hourly_rate) ?></dd>
+          <dt>平均客単価（完了分）</dt><dd>￥<?= number_format($avg_unit_price) ?></dd>
+          <dt>時間単価（完了分）</dt><dd>￥<?= number_format($hourly_rate) ?></dd>
         </dl>
       </div>
     <?php endif; ?>

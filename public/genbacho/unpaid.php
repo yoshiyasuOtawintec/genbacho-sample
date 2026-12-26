@@ -6,6 +6,7 @@ ini_set('display_errors', '1');
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/inc/common.php';
+require_once __DIR__ . '/inc/invoice_lib.php';
 $u = require_admin();
 
 // 年月の取得（指定がない場合は当月）
@@ -27,7 +28,7 @@ try {
         "SELECT s.id, 
                 s.work_date, 
                 s.work_date_end, 
-                COALESCE(s.amount, 0) AS amount, 
+                s.amount, s.invoice_id, 
                 COALESCE(s.payment_status, '0') AS payment_status, 
                 s.payment_method_id,
                 c.name as customer_name, 
@@ -154,6 +155,7 @@ page_start('未入金管理', $u);
           <th style="padding: 10px; border: 1px solid #bbb; width: 250px;">作業日</th>
           <th style="padding: 10px; border: 1px solid #bbb;">お客様・住所</th>
           <th style="padding: 10px; border: 1px solid #bbb; width: 120px; text-align: right;">金額</th>
+          <th style="padding: 10px; border: 1px solid #bbb; width: 110px;">請求番号</th>
           <th style="padding: 10px; border: 1px solid #bbb; width: 120px;">支払方法</th>
           <th style="padding: 10px; border: 1px solid #bbb; width: 120px;">入金状況</th>
         </tr>
@@ -161,7 +163,7 @@ page_start('未入金管理', $u);
 
       <tbody id="unpaidList">
         <?php if (empty($rows)): ?>
-          <tr><td colspan="5" style="padding: 20px; text-align: center; border: 1px solid #bbb; color: #666;">未入金データはありません。</td></tr>
+          <tr><td colspan="6" style="padding: 20px; text-align: center; border: 1px solid #bbb; color: #666;">未入金データはありません。</td></tr>
         <?php else: ?>
           <?php foreach ($rows as$r): ?>
             <?php 
@@ -178,14 +180,16 @@ page_start('未入金管理', $u);
                   'customer_name' => $r['customer_name'] ?? '（顧客なし）',
                   'address' => $address,
                   'work_types' => $r['work_types_str'] ?? '（顧客なし）',
-                  'amount' => (int)$r['amount'],
+                  'amount' => $r['amount'] !== null ? (int)$r['amount'] : null,
+                  'invoice_no' => $r['invoice_id'] ? invoice_no((int)$r['invoice_id']) : '',
                   'payment_method_id' => (int)($r['payment_method_id'] ?? 0), 'payment_status' =>$r['payment_status'] ?? '0'
               ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
             ?>
             <tr class="unpaid-row" data-json="<?= $json_data ?>" style="cursor: pointer;">
               <td style="padding: 10px; border: 1px solid #bbb;"><?= $work_date_display ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;"><?= $customer_address ?></td>
-              <td style="padding: 10px; border: 1px solid #bbb; text-align: right;">￥<?= number_format((int)($r['amount'] ?? 0)) ?></td>
+              <td style="padding: 10px; border: 1px solid #bbb; text-align: right;"><?= $r['amount'] !== null ? '￥' . number_format((int)$r['amount']) : '<span class="badge red">未入力</span>' ?></td>
+              <td style="padding: 10px; border: 1px solid #bbb; white-space: nowrap;"><?= $r['invoice_id'] ? h(invoice_no((int)$r['invoice_id'])) : '-' ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;"><?= h($r['payment_method_name'] ?? '-') ?></td>
               <td style="padding: 10px; border: 1px solid #bbb;">
                 <button type="button" style="pointer-events: none; padding: 4px 10px; font-size: 0.85rem; background: #f8f9fa; border: 1px solid #ccc; border-radius: 4px; color: #333;">
@@ -215,7 +219,8 @@ page_start('未入金管理', $u);
               'customer_name' => $r['customer_name'] ?? '（顧客なし）',
               'address' => $c_addr,
               'work_types' => $r['work_types_str'] ?? '（顧客なし）',
-              'amount' => (int)$r['amount'],
+              'amount' => $r['amount'] !== null ? (int)$r['amount'] : null,
+                  'invoice_no' => $r['invoice_id'] ? invoice_no((int)$r['invoice_id']) : '',
               'payment_method_id' => (int)($r['payment_method_id'] ?? 0),
               'payment_status' => $r['payment_status'] ?? '0',
           ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
@@ -230,7 +235,8 @@ page_start('未入金管理', $u);
           <dl>
             <dt>作業内容</dt><dd><?= h($r['work_types_str'] ?? '-') ?></dd>
             <dt>支払方法</dt><dd><?= h($r['payment_method_name'] ?? '-') ?></dd>
-            <dt>金額</dt><dd class="up-amount">￥<?= number_format((int)($r['amount'] ?? 0)) ?></dd>
+            <dt>金額</dt><dd class="up-amount"><?= $r['amount'] !== null ? '￥' . number_format((int)$r['amount']) : '<span class="badge red">未入力</span>' ?></dd>
+            <dt>請求番号</dt><dd><?= $r['invoice_id'] ? h(invoice_no((int)$r['invoice_id'])) : '-' ?></dd>
           </dl>
         </article>
       <?php endforeach; ?>
@@ -255,7 +261,8 @@ page_start('未入金管理', $u);
 
     <label style="display: block; margin-bottom: 15px;">
       <strong>金額（円）：</strong>
-      <input type="number" id="mAmount" name="amount" min="0" required style="width: 100%; padding: 6px; box-sizing: border-box; margin-top: 5px;">
+      <input type="number" id="mAmount" name="amount" min="0" style="width: 100%; padding: 6px; box-sizing: border-box; margin-top: 5px;">
+      <small id="mAmountNote" style="color: #666;"></small>
     </label>
 
     <label style="display: block; margin-bottom: 15px;">
@@ -298,9 +305,12 @@ page_start('未入金管理', $u);
       currentId = data.id;
 
       document.getElementById('mWorkDate').innerHTML = data.work_date;
-      document.getElementById('mCustomerAddress').innerHTML = `<strong>${data.customer_name}</strong><br><span style="color:#666;">${data.address}</span>`;
+      document.getElementById('mCustomerAddress').innerHTML = `<strong>${esc(data.customer_name)}</strong><br><span style="color:#666;">${esc(data.address)}</span>`;
       document.getElementById('mWorkTypes').textContent = data.work_types;
-      document.getElementById('mAmount').value = data.amount;
+      document.getElementById('mAmount').value = data.amount ?? '';
+      document.getElementById('mAmount').readOnly = data.invoice_no !== '';
+      document.getElementById('mAmountNote').textContent = data.invoice_no !== ''
+        ? `請求書 ${data.invoice_no} を発行済みのため、金額は変更できません。` : '0円にすると、請求しない仕事として扱います。';
       document.getElementById('mPaymentMethod').value = data.payment_method_id;
       document.getElementById('mPaymentStatus').value = data.payment_status;
       document.getElementById('modalErr').hidden = true;

@@ -16,6 +16,10 @@ services:
       NIPPO_LINE_CHANNEL_ID: ${NIPPO_LINE_CHANNEL_ID:-}
       NIPPO_LINE_CHANNEL_SECRET: ${NIPPO_LINE_CHANNEL_SECRET:-}
       NIPPO_LINE_CALLBACK_URL: ${NIPPO_LINE_CALLBACK_URL:-}
+      # 請求漏れチェックの開始日（例 2027-01-01。空なら全期間）
+      NIPPO_BILLING_START: ${NIPPO_BILLING_START:-}
+      # 請求の使い方：own（げんば帳だけ） / solotech（ソロテク請求用のCSVも出す）
+      NIPPO_BILLING_MODE: ${NIPPO_BILLING_MODE:-own}
     depends_on:
       - db
 
